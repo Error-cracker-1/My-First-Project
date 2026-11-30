@@ -149,7 +149,11 @@ h1 {
   color: red;
   word-spacing: 2px;
   font-weight: 500;
+<<<<<<< HEAD
   letter-spacing: 2%;
+=======
+  letter-spacing: 2px;
+>>>>>>> origin/master
 }
 
 .button-row {
@@ -297,4 +301,8 @@ footer {
     padding: 20px;
     border-radius: 22px;
   }
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> origin/master

@@ -35,10 +35,17 @@ def _is_supported(path: Path) -> bool:
     return True
 
 
+<<<<<<< HEAD
+=======
+GIT_FAILED = False
+
+
+>>>>>>> origin/master
 def _git_files(command: list[str]) -> list[Path]:
     """
     Return Git files matching the given command.
     """
+<<<<<<< HEAD
 
     result = subprocess.run(
         command,
@@ -61,6 +68,45 @@ def _git_files(command: list[str]) -> list[Path]:
             files.append(path)
 
     return sorted(files)
+=======
+    global GIT_FAILED
+
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+
+        files = []
+
+        for line in result.stdout.splitlines():
+            line = line.strip()
+
+            if not line:
+                continue
+
+            path = Path(line)
+
+            if _is_supported(path):
+                files.append(path)
+
+        return sorted(files)
+    except Exception as e:
+        GIT_FAILED = True
+        print(f"Warning: Git command {command} failed ({e}). Falling back to file system scan.")
+        files = []
+        for p in Path.cwd().rglob("*"):
+            if p.is_file():
+                try:
+                    rel_path = p.relative_to(Path.cwd())
+                    if _is_supported(rel_path):
+                        files.append(rel_path)
+                except Exception:
+                    pass
+        return sorted(files)
+>>>>>>> origin/master
 
 
 def get_git_tracked_files(

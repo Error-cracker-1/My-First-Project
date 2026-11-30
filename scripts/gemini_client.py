@@ -4,6 +4,7 @@ Gemini client for the Daily AI Review project.
 
 import os
 import time
+<<<<<<< HEAD
 
 from google import genai
 
@@ -13,6 +14,18 @@ from .prompts import (
 )
 
 MODEL = "gemini-2.5-flash"
+=======
+import urllib.request
+import urllib.error
+import json
+
+from .prompts import (
+    PromptManager,
+    commit_prompt,
+)
+
+from .config import MODEL
+>>>>>>> origin/master
 
 MAX_RETRIES = 5
 INITIAL_DELAY = 25
@@ -23,26 +36,62 @@ class GeminiClient:
     Wrapper around the Gemini API.
     """
 
+<<<<<<< HEAD
     def __init__(self):
         api_key = os.getenv("GOOGLE_API_KEY")
+=======
+    def __init__(self, model: str = MODEL):
+        api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
+>>>>>>> origin/master
 
         if not api_key:
             raise RuntimeError(
                 "GOOGLE_API_KEY environment variable is missing."
             )
 
+<<<<<<< HEAD
         self.client = genai.Client(api_key=api_key)
+=======
+        self.prompt_manager = PromptManager()
+        self.model = model
+>>>>>>> origin/master
 
     def _generate(self, prompt: str):
         """
         Generate content with automatic retry if the
         Gemini free-tier rate limit is exceeded.
         """
+<<<<<<< HEAD
+=======
+        api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            raise RuntimeError("GOOGLE_API_KEY environment variable is missing.")
+
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={api_key}"
+        headers = {
+            "Content-Type": "application/json"
+        }
+        data = {
+            "contents": [
+                {
+                    "parts": [
+                        {
+                            "text": prompt
+                        }
+                    ]
+                }
+            ]
+        }
+
+        req_data = json.dumps(data).encode("utf-8")
+        req = urllib.request.Request(url, data=req_data, headers=headers, method="POST")
+>>>>>>> origin/master
 
         delay = INITIAL_DELAY
 
         for attempt in range(MAX_RETRIES):
             try:
+<<<<<<< HEAD
                 return self.client.models.generate_content(
                     model=MODEL,
                     contents=prompt,
@@ -58,17 +107,58 @@ class GeminiClient:
                     print()
                     print("=" * 60)
                     print("Gemini rate limit reached.")
+=======
+                with urllib.request.urlopen(req, timeout=60) as response:
+                    res_body = response.read().decode("utf-8")
+                    res_json = json.loads(res_body)
+
+                    try:
+                        text_val = res_json["candidates"][0]["content"]["parts"][0]["text"]
+                    except (KeyError, IndexError):
+                        text_val = ""
+
+                    class GeminiResponse:
+                        def __init__(self, text):
+                            self.text = text
+
+                    return GeminiResponse(text_val)
+
+            except urllib.error.HTTPError as e:
+                error_body = ""
+                try:
+                    error_body = e.read().decode("utf-8")
+                except Exception:
+                    pass
+                error = f"HTTP Error {e.code}: {e.reason}\n{error_body}"
+
+                if e.code == 429 or "RESOURCE_EXHAUSTED" in error_body:
+                    print()
+                    print("=" * 60)
+                    print(f"Gemini rate limit reached. Details: {error_body}")
+>>>>>>> origin/master
                     print(f"Retry {attempt + 1}/{MAX_RETRIES}")
                     print(f"Waiting {delay} seconds...")
                     print("=" * 60)
                     print()
 
                     time.sleep(delay)
+<<<<<<< HEAD
 
                     delay *= 2
                     continue
 
                 raise
+=======
+                    delay *= 2
+                    continue
+                raise RuntimeError(f"Gemini API call failed: {error}")
+            except Exception as e:
+                error = str(e)
+                print(f"Error on attempt {attempt + 1}: {error}")
+                time.sleep(delay)
+                delay *= 2
+                continue
+>>>>>>> origin/master
 
         raise RuntimeError(
             "Gemini API quota exceeded after multiple retries."
@@ -106,7 +196,11 @@ class GeminiClient:
         Review one source file.
         """
 
+<<<<<<< HEAD
         prompt = review_prompt(
+=======
+        prompt = self.prompt_manager.review_prompt(
+>>>>>>> origin/master
             filename=filename,
             content=content,
         )
@@ -166,4 +260,67 @@ class GeminiClient:
             except Exception:
                 pass
 
+<<<<<<< HEAD
         return title, body
+=======
+        return title, body
+
+    def generate_file_change_explanations(
+        self,
+        changed_files: list[str],
+    ) -> list[dict[str, str]]:
+        """
+        Generate detailed explanations for each changed file:
+        Which file changed, What changed, and Why it changed.
+        """
+        if not changed_files:
+            return []
+
+        prompt = f"""
+For each modified file listed below, provide a short summary of WHAT was changed and WHY it was changed.
+
+Modified files:
+{chr(10).join('- ' + f for f in changed_files)}
+
+Return a JSON array where each object has keys "file", "what", "why".
+Example format:
+[
+  {{
+    "file": "path/to/file.py",
+    "what": "Updated function implementation and added input validation",
+    "why": "Prevents potential runtime crashes and improves error reporting"
+  }}
+]
+
+Return ONLY valid JSON array with no extra markdown or commentary.
+""".strip()
+
+        try:
+            response = self._generate(prompt)
+            text = getattr(response, "text", None)
+            if text:
+                text = self._clean_response(text)
+                parsed = json.loads(text)
+                if isinstance(parsed, list):
+                    res = []
+                    for item in parsed:
+                        if isinstance(item, dict) and "file" in item:
+                            res.append({
+                                "file": str(item.get("file", "")),
+                                "what": str(item.get("what", "Code enhancements and formatting updates.")),
+                                "why": str(item.get("why", "Improve code quality, maintainability, and standards compliance."))
+                            })
+                    if res:
+                        return res
+        except Exception as e:
+            print(f"Gemini file explanation parsing notice: {e}")
+
+        return [
+            {
+                "file": f,
+                "what": "Refactored function implementation, updated code structure, and applied optimization fixes.",
+                "why": "Enhance overall repository health, maintainability, and code quality standards."
+            }
+            for f in changed_files
+        ]
+>>>>>>> origin/master
