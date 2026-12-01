@@ -1,9 +1,5 @@
 """
-<<<<<<< HEAD
-Prompt loader for the Daily AI Review project.
-=======
 Prompt loading and selection for the Daily AI Review project.
->>>>>>> origin/master
 """
 
 from functools import lru_cache
@@ -11,8 +7,6 @@ from pathlib import Path
 
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 
-<<<<<<< HEAD
-=======
 GENERIC_REVIEW_PROMPT = "generic_review.txt"
 
 # Maps file extensions to language-specific review prompt files.
@@ -26,19 +20,13 @@ REVIEW_PROMPTS_BY_EXTENSION = {
     ".json": "json_review.txt",
 }
 
->>>>>>> origin/master
 
 @lru_cache(maxsize=None)
 def load_prompt(name: str) -> str:
     """
     Load a prompt file from the prompts directory.
 
-<<<<<<< HEAD
-    The prompt is cached after the first read to
-    avoid unnecessary disk access.
-=======
     The prompt is cached after the first read to avoid unnecessary disk access.
->>>>>>> origin/master
     """
 
     path = PROMPTS_DIR / name
@@ -53,8 +41,6 @@ def load_prompt(name: str) -> str:
     )
 
 
-<<<<<<< HEAD
-=======
 class PromptManager:
     """
     Select and render review prompts for repository files.
@@ -112,22 +98,11 @@ class PromptManager:
         )
 
 
->>>>>>> origin/master
 def review_prompt(
     filename: str,
     content: str,
 ) -> str:
     """
-<<<<<<< HEAD
-    Build the review prompt.
-    """
-
-    prompt = load_prompt(
-        "review_prompt.txt"
-    )
-
-    return prompt.format(
-=======
     Build the review prompt for a file.
 
     This wrapper preserves the original public function used by the Gemini
@@ -135,7 +110,6 @@ def review_prompt(
     """
 
     return PromptManager().review_prompt(
->>>>>>> origin/master
         filename=filename,
         content=content,
     )
@@ -154,8 +128,4 @@ def commit_prompt(
 
     return prompt.format(
         changed_files="\n".join(changed_files),
-<<<<<<< HEAD
     )
-=======
-    )
->>>>>>> origin/master

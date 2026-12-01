@@ -4,20 +4,14 @@ Gemini client for the Daily AI Review project.
 
 import os
 import time
-<<<<<<< HEAD
-
-from google import genai
-
-from .prompts import (
-    commit_prompt,
-    review_prompt,
-)
-
-MODEL = "gemini-2.5-flash"
-=======
 import urllib.request
 import urllib.error
 import json
+
+try:
+    from google import genai
+except ImportError:  # The standard-library REST client remains available.
+    genai = None
 
 from .prompts import (
     PromptManager,
@@ -25,10 +19,39 @@ from .prompts import (
 )
 
 from .config import MODEL
->>>>>>> origin/master
 
 MAX_RETRIES = 5
 INITIAL_DELAY = 25
+
+
+def _should_retry(error: Exception) -> bool:
+    """Retry transient API/network failures, not permanent request errors."""
+    for value in (
+        getattr(error, "status_code", None),
+        getattr(error, "code", None),
+        getattr(getattr(error, "response", None), "status_code", None),
+    ):
+        if callable(value):
+            try:
+                value = value()
+            except Exception:
+                continue
+        try:
+            status = int(value)
+        except (TypeError, ValueError):
+            continue
+        return status in {408, 409, 425, 429} or status >= 500
+
+    message = str(error).lower()
+    permanent_markers = (
+        "unauthenticated", "permission_denied", "permission denied",
+        "invalid api key", "api key not valid", "api_key_invalid",
+        "invalid_argument", "invalid argument", "not_found", "not found",
+        "model not found", "unsupported model", "unknown model",
+    )
+    if any(marker in message for marker in permanent_markers):
+        return False
+    return True
 
 
 class GeminiClient:
@@ -36,33 +59,23 @@ class GeminiClient:
     Wrapper around the Gemini API.
     """
 
-<<<<<<< HEAD
-    def __init__(self):
-        api_key = os.getenv("GOOGLE_API_KEY")
-=======
     def __init__(self, model: str = MODEL):
         api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
->>>>>>> origin/master
 
         if not api_key:
             raise RuntimeError(
                 "GOOGLE_API_KEY environment variable is missing."
             )
 
-<<<<<<< HEAD
-        self.client = genai.Client(api_key=api_key)
-=======
         self.prompt_manager = PromptManager()
         self.model = model
->>>>>>> origin/master
+        self.client = genai.Client(api_key=api_key) if genai is not None else None
 
     def _generate(self, prompt: str):
         """
         Generate content with automatic retry if the
         Gemini free-tier rate limit is exceeded.
         """
-<<<<<<< HEAD
-=======
         api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
         if not api_key:
             raise RuntimeError("GOOGLE_API_KEY environment variable is missing.")
@@ -85,29 +98,17 @@ class GeminiClient:
 
         req_data = json.dumps(data).encode("utf-8")
         req = urllib.request.Request(url, data=req_data, headers=headers, method="POST")
->>>>>>> origin/master
 
         delay = INITIAL_DELAY
 
         for attempt in range(MAX_RETRIES):
             try:
-<<<<<<< HEAD
-                return self.client.models.generate_content(
-                    model=MODEL,
-                    contents=prompt,
-                )
+                if self.client is not None:
+                    return self.client.models.generate_content(
+                        model=self.model,
+                        contents=prompt,
+                    )
 
-            except Exception as e:
-                error = str(e)
-
-                if (
-                    "429" in error
-                    or "RESOURCE_EXHAUSTED" in error
-                ):
-                    print()
-                    print("=" * 60)
-                    print("Gemini rate limit reached.")
-=======
                 with urllib.request.urlopen(req, timeout=60) as response:
                     res_body = response.read().decode("utf-8")
                     res_json = json.loads(res_body)
@@ -131,34 +132,32 @@ class GeminiClient:
                     pass
                 error = f"HTTP Error {e.code}: {e.reason}\n{error_body}"
 
-                if e.code == 429 or "RESOURCE_EXHAUSTED" in error_body:
+                if _should_retry(e) or "RESOURCE_EXHAUSTED" in error_body:
                     print()
                     print("=" * 60)
-                    print(f"Gemini rate limit reached. Details: {error_body}")
->>>>>>> origin/master
+                    if e.code == 429 or "RESOURCE_EXHAUSTED" in error_body:
+                        print(f"Gemini rate limit reached. Details: {error_body}")
+                    else:
+                        print(f"Transient Gemini API error ({e.code}). Details: {error_body}")
                     print(f"Retry {attempt + 1}/{MAX_RETRIES}")
                     print(f"Waiting {delay} seconds...")
                     print("=" * 60)
                     print()
 
-                    time.sleep(delay)
-<<<<<<< HEAD
-
-                    delay *= 2
-                    continue
-
-                raise
-=======
+                    if attempt + 1 < MAX_RETRIES:
+                        time.sleep(delay)
                     delay *= 2
                     continue
                 raise RuntimeError(f"Gemini API call failed: {error}")
             except Exception as e:
                 error = str(e)
+                if not _should_retry(e):
+                    raise RuntimeError(f"Gemini API call failed: {error}") from e
                 print(f"Error on attempt {attempt + 1}: {error}")
-                time.sleep(delay)
+                if attempt + 1 < MAX_RETRIES:
+                    time.sleep(delay)
                 delay *= 2
                 continue
->>>>>>> origin/master
 
         raise RuntimeError(
             "Gemini API quota exceeded after multiple retries."
@@ -196,11 +195,7 @@ class GeminiClient:
         Review one source file.
         """
 
-<<<<<<< HEAD
-        prompt = review_prompt(
-=======
         prompt = self.prompt_manager.review_prompt(
->>>>>>> origin/master
             filename=filename,
             content=content,
         )
@@ -260,9 +255,6 @@ class GeminiClient:
             except Exception:
                 pass
 
-<<<<<<< HEAD
-        return title, body
-=======
         return title, body
 
     def generate_file_change_explanations(
@@ -323,4 +315,3 @@ Return ONLY valid JSON array with no extra markdown or commentary.
             }
             for f in changed_files
         ]
->>>>>>> origin/master

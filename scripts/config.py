@@ -8,8 +8,6 @@ Global configuration for the Daily AI Review project.
 
 MODEL = "gemini-2.5-flash"
 
-<<<<<<< HEAD
-=======
 STATE_FILE_PATH = "web/.web_review_state.json"
 
 AVAILABLE_MODELS = [
@@ -25,7 +23,6 @@ AVAILABLE_MODELS = [
     "gemini-1.0-pro",
 ]
 
->>>>>>> origin/master
 MAX_RETRIES = 5
 
 INITIAL_DELAY = 25
@@ -85,8 +82,6 @@ EXCLUDED_DIRECTORIES = {
     ".mypy_cache",
     ".pytest_cache",
     ".vscode",
-<<<<<<< HEAD
-=======
     "lib",
     "Game Pong",
     "Jupyter",
@@ -95,7 +90,6 @@ EXCLUDED_DIRECTORIES = {
     "Python",
     ".gradle",
     ".cache",
->>>>>>> origin/master
 }
 
 # ==========================================================
