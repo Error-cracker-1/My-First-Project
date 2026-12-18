@@ -10,7 +10,10 @@ from app import (
 from config import ChatbotConfig
 from conversation_store import ConversationStore, ConversationStoreError
 from code_analysis import CodeAnalysisInputError, build_analysis_prompt
+from nayan_ai import NayanAIRouter, ProviderRoutingError
+from nayan_ai.providers import OllamaChatProvider
 from pathlib import Path
+import os
 import secrets
 
 
@@ -18,8 +21,11 @@ config = ChatbotConfig.from_env()
 store = ConversationStore()
 app = Flask(__name__)
 
+OLLAMA_MODEL = os.getenv("NAYAN_OLLAMA_MODEL", "qwen2.5:1.5b").strip()
+OLLAMA_BASE_URL = os.getenv("NAYAN_OLLAMA_BASE_URL", "http://127.0.0.1:11434").strip()
+
 # Browser sessions are kept in memory while the server is running.
-# Each browser session has an independent set of model sessions.
+# Each browser session has independent Gemini and Ollama conversation histories.
 _sessions = {}
 
 
@@ -27,24 +33,37 @@ def _new_session():
     chat = safe_create_chat(config.model)
     if chat is None:
         raise RuntimeError("Unable to start the configured Gemini model.")
+    gemini_history = []
     return {
+        "provider": "gemini",
         "model": config.model,
         "chat": chat,
-        "history": [],
+        "history": gemini_history,
+        "provider_histories": {"gemini": gemini_history, "ollama": []},
         "models": {
             config.model: {
                 "chat": chat,
-                "history": [],
+                "history": gemini_history,
             }
         },
     }
+
+
+def _ensure_provider_state(session):
+    """Add provider state to sessions created by older tests or integrations."""
+    session.setdefault("provider", "gemini")
+    session.setdefault("provider_histories", {})
+    session["provider_histories"].setdefault("gemini", session.get("history", []))
+    session["provider_histories"].setdefault("ollama", [])
+    session.setdefault("history", session["provider_histories"][session["provider"]])
+    return session
 
 
 def get_session():
     sid = request.cookies.get("chatbot_session") or secrets.token_urlsafe(24)
     if sid not in _sessions:
         _sessions[sid] = _new_session()
-    return sid, _sessions[sid]
+    return sid, _ensure_provider_state(_sessions[sid])
 
 
 def response(data, sid, status=200):
@@ -58,24 +77,64 @@ def response(data, sid, status=200):
 def _sync_active_session(session):
     active = session["models"][session["model"]]
     session["chat"] = active["chat"]
-    session["history"] = active["history"]
+    if session["provider"] == "gemini":
+        session["history"] = active["history"]
+        session["provider_histories"]["gemini"] = active["history"]
+
+
+def _set_provider(session, provider):
+    _ensure_provider_state(session)
+    session["provider"] = provider
+    if provider == "gemini":
+        _sync_active_session(session)
+    else:
+        session["history"] = session["provider_histories"]["ollama"]
+
+
+def _generate_answer(prompt, session):
+    """Use only the explicitly selected provider; never silently send local prompts to Gemini."""
+    _ensure_provider_state(session)
+    if session["provider"] == "gemini":
+        return ask_ai(prompt, session["chat"])
+
+    history = session["provider_histories"]["ollama"]
+    context = ""
+    if history:
+        context = "Previous conversation:\n" + "\n\n".join(
+            f"User: {user}\nAssistant: {assistant}" for user, assistant in history[-12:]
+        ) + "\n\n"
+    router = NayanAIRouter(
+        cloud_provider=None,
+        local_provider=OllamaChatProvider(
+            model=OLLAMA_MODEL,
+            base_url=OLLAMA_BASE_URL,
+        ),
+        strategy="local_first",
+    )
+    try:
+        return router.generate(context + "Current user message:\n" + prompt), None
+    except ProviderRoutingError as error:
+        return None, f"Ollama is unavailable or could not generate a response. Check that Ollama is running and model '{OLLAMA_MODEL}' is installed. Details: {error}"
 
 
 @app.get("/")
 def index():
-    return render_template("index.html", version="2.4")
+    return render_template("index.html", version="2.5")
 
 
 @app.get("/api/status")
 def status():
     try:
         sid, session = get_session()
+        provider = session["provider"]
         return response(
             {
                 "ok": True,
-                "version": "2.4",
+                "version": "2.5",
+                "provider": provider,
+                "provider_model": OLLAMA_MODEL if provider == "ollama" else session["model"],
                 "model": session["model"],
-                "model_name": model_display_name(session["model"]),
+                "model_name": "Ollama · " + OLLAMA_MODEL if provider == "ollama" else model_display_name(session["model"]),
                 "history": len(session["history"]),
                 "sessions": len(session["models"]),
             },
@@ -83,6 +142,16 @@ def status():
         )
     except Exception as error:
         return jsonify({"ok": False, "error": classify_error(error)}), 500
+
+
+@app.get("/api/providers")
+def providers():
+    return jsonify({
+        "providers": [
+            {"id": "gemini", "name": "Gemini (Cloud)", "model": config.model},
+            {"id": "ollama", "name": "Ollama (Local)", "model": OLLAMA_MODEL},
+        ]
+    })
 
 
 @app.get("/api/models")
@@ -96,6 +165,29 @@ def models():
             "aliases": MODEL_ALIASES,
         }
     )
+
+
+@app.post("/api/provider")
+def switch_provider():
+    try:
+        sid, session = get_session()
+    except Exception as error:
+        return jsonify({"ok": False, "error": classify_error(error)}), 502
+
+    data = request.get_json(silent=True) or {}
+    selected = data.get("provider")
+    if selected not in {"gemini", "ollama"}:
+        return response({"ok": False, "error": "Choose either gemini or ollama."}, sid, 400)
+
+    _set_provider(session, selected)
+    return response({
+        "ok": True,
+        "provider": selected,
+        "provider_name": "Gemini (Cloud)" if selected == "gemini" else "Ollama (Local)",
+        "model": session["model"] if selected == "gemini" else OLLAMA_MODEL,
+        "model_name": model_display_name(session["model"]) if selected == "gemini" else "Ollama · " + OLLAMA_MODEL,
+        "history": session["history"],
+    }, sid)
 
 
 @app.post("/api/chat")
@@ -129,13 +221,18 @@ def chat():
     prompt = message.strip()
     if mode_instructions[mode]:
         prompt = mode_instructions[mode] + "\n\nUser request:\n" + prompt
-    answer, error = ask_ai(prompt, session["chat"])
+    answer, error = _generate_answer(prompt, session)
     if error:
         return response({"ok": False, "error": error}, sid, 502)
 
     session["history"].append(("[" + mode.title() + " mode] " + message.strip(), answer))
+    if session["provider"] == "gemini":
+        session["provider_histories"]["gemini"] = session["history"]
+        session["models"][session["model"]]["history"] = session["history"]
+    else:
+        session["provider_histories"]["ollama"] = session["history"]
     return response(
-        {"ok": True, "message": answer, "history": session["history"]},
+        {"ok": True, "message": answer, "history": session["history"], "provider": session["provider"]},
         sid,
     )
 
@@ -157,12 +254,17 @@ def analyze():
     except CodeAnalysisInputError as error:
         return response({"ok": False, "error": str(error)}, sid, 400)
 
-    answer, error = ask_ai(prompt, session["chat"])
+    answer, error = _generate_answer(prompt, session)
     if error:
         return response({"ok": False, "error": error}, sid, 502)
 
     session["history"].append(("[Code analysis] " + Path(str(filename)).name, answer))
-    return response({"ok": True, "message": answer, "history": session["history"]}, sid)
+    if session["provider"] == "gemini":
+        session["provider_histories"]["gemini"] = session["history"]
+        session["models"][session["model"]]["history"] = session["history"]
+    else:
+        session["provider_histories"]["ollama"] = session["history"]
+    return response({"ok": True, "message": answer, "history": session["history"], "provider": session["provider"]}, sid)
 
 
 @app.post("/api/model")
@@ -171,6 +273,9 @@ def switch_model():
         sid, session = get_session()
     except Exception as error:
         return jsonify({"ok": False, "error": classify_error(error)}), 502
+
+    if session["provider"] != "gemini":
+        return response({"ok": False, "error": "Gemini model selection is available only when the Gemini provider is selected."}, sid, 400)
 
     data = request.get_json(silent=True) or {}
     selected = str(data.get("model", "")).strip().lower()
@@ -222,7 +327,7 @@ def switch_model():
 def history():
     try:
         sid, session = get_session()
-        return response({"ok": True, "history": session["history"]}, sid)
+        return response({"ok": True, "history": session["history"], "provider": session["provider"]}, sid)
     except Exception as error:
         return jsonify({"ok": False, "error": classify_error(error)}), 502
 
@@ -231,6 +336,11 @@ def history():
 def clear():
     try:
         sid, session = get_session()
+        if session["provider"] == "ollama":
+            session["provider_histories"]["ollama"] = []
+            session["history"] = session["provider_histories"]["ollama"]
+            return response({"ok": True, "history": [], "provider": "ollama"}, sid)
+
         new_chat = safe_create_chat(session["model"])
         if new_chat is None:
             return response(
@@ -240,7 +350,7 @@ def clear():
             )
         session["models"][session["model"]] = {"chat": new_chat, "history": []}
         _sync_active_session(session)
-        return response({"ok": True, "history": []}, sid)
+        return response({"ok": True, "history": [], "provider": "gemini"}, sid)
     except Exception as error:
         return jsonify({"ok": False, "error": classify_error(error)}), 502
 
@@ -275,8 +385,9 @@ def save():
             400,
         )
 
+    stored_model = "ollama:" + OLLAMA_MODEL if session["provider"] == "ollama" else session["model"]
     try:
-        saved_path = store.save(name, session["model"], session["history"])
+        saved_path = store.save(name, stored_model, session["history"])
         return response({"ok": True, "name": saved_path.stem}, sid)
     except ConversationStoreError as error:
         return response({"ok": False, "error": str(error)}, sid, 400)
@@ -297,9 +408,21 @@ def load():
 
     try:
         saved = store.load(name)
+        if saved["model"].startswith("ollama:"):
+            session["provider_histories"]["ollama"] = saved["history"]
+            _set_provider(session, "ollama")
+            return response({
+                "ok": True,
+                "name": saved["name"],
+                "provider": "ollama",
+                "model": OLLAMA_MODEL,
+                "model_name": "Ollama · " + OLLAMA_MODEL,
+                "history": session["history"],
+            }, sid)
+
         supported = {model_id for _, model_id in MODELS.values()}
         if saved["model"] not in supported:
-            raise ConversationStoreError("The saved conversation uses an unsupported model.")
+            raise ConversationStoreError("The saved conversation uses an unsupported Gemini model.")
 
         new_chat = safe_create_chat(saved["model"], saved["history"])
         if new_chat is None:
@@ -314,15 +437,17 @@ def load():
             "history": saved["history"],
         }
         session["model"] = saved["model"]
-        _sync_active_session(session)
+        session["provider_histories"]["gemini"] = saved["history"]
+        _set_provider(session, "gemini")
 
         return response(
             {
                 "ok": True,
                 "name": saved["name"],
+                "provider": "gemini",
                 "model": saved["model"],
                 "model_name": model_display_name(saved["model"]),
-                "history": saved["history"],
+                "history": session["history"],
             },
             sid,
         )
