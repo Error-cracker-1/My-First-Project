@@ -40,7 +40,6 @@ This repository contains a mix of learning exercises and small experiments, alon
 | `app/applet/` | Standalone applet component and package metadata. |
 | `prompts/` | Generic and language-specific AI review prompts. |
 | `docs/robots.txt` | Robots Exclusion Protocol (REP) file for web crawlers. |
-| `docs/sitemap.xml` | XML sitemap for search engine indexing. |
 | `docs/styles.css` | Stylesheet for the GitHub Pages landing page. |
 | `docs/Web 1/styles.css` | Stylesheet for the hosted Web 1 page. |
 | `docs/Web 1/Web.html` | Hosted copy of the Web 1 page. |
@@ -166,6 +165,9 @@ powershell -ExecutionPolicy Bypass -File "Powershell\Test.ps1"
 
 ## Recent Updates
 
+- Added `google-genai` SDK support and transient error retry logic to the AI review automation.
+- Improved Git change tracking and targeted commit handling in AI review workflows.
+- Configured the AI Chatbot tag and release workflow.
 - Deleted `Jupyter/Test.ipynb`.
 - Added the Modern Scrollable Calculator cell to `Jupyter/Calculator.ipynb`, featuring custom dark/light themes, dynamic theme switching, and scrollbar support.
 - Updated package dependencies in `Requirements.txt`.
