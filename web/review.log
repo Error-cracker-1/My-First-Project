@@ -1,0 +1,21 @@
+Starting subprocess review (mode=modified)
+============================================================
+Daily AI Review Started
+============================================================
+Review Mode : modified
+Repository  : Modified Files Review
+============================================================
+Traceback (most recent call last):
+  File "<frozen runpy>", line 201, in _run_module_as_main
+  File "<frozen runpy>", line 87, in _run_code
+  File "Z:\Test Folder\My-First-Project\scripts\ai_review.py", line 513, in <module>
+    main()
+    ~~~~^^
+  File "Z:\Test Folder\My-First-Project\scripts\ai_review.py", line 153, in main
+    client = GeminiClient()
+  File "Z:\Test Folder\My-First-Project\scripts\gemini_client.py", line 66, in __init__
+    raise RuntimeError(
+        "GOOGLE_API_KEY environment variable is missing."
+    )
+RuntimeError: GOOGLE_API_KEY environment variable is missing.
+Subprocess exited with 1
