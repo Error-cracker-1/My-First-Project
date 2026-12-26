@@ -225,7 +225,7 @@ def chat():
     if error:
         return response({"ok": False, "error": error}, sid, 502)
 
-    session["history"].append(("[" + mode.title() + " mode] " + message.strip(), answer))
+    session["history"].append((message.strip(), answer))
     if session["provider"] == "gemini":
         session["provider_histories"]["gemini"] = session["history"]
         session["models"][session["model"]]["history"] = session["history"]
