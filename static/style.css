@@ -4,3 +4,17 @@
 
 /* Keep the Gemini-only model selector out of view for Ollama. */
 #gemini-model-picker[hidden] { display: none; }
+
+
+.memory-panel{margin:22px 0;padding:18px;border:1px solid var(--border,#334155);border-radius:14px;background:var(--panel,#111c2e)}
+.memory-panel .saved-title{margin-bottom:12px}
+.memory-toggle{display:flex;align-items:center;gap:9px;font-weight:600;margin:10px 0}
+.memory-toggle input{width:17px;height:17px;accent-color:var(--accent,#7c8cff)}
+.memory-note,.memory-empty{font-size:.88rem;opacity:.78;line-height:1.5}
+.memory-add-row{display:flex;gap:8px;margin:12px 0}
+.memory-add-row input{flex:1;min-width:0}
+.memory-list{display:grid;gap:8px;margin:12px 0}
+.memory-item{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--border,#334155);border-radius:10px}
+.memory-text{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.9rem}
+.memory-item .button,.memory-add-row .button{white-space:nowrap}
+@media(max-width:600px){.memory-add-row{flex-direction:column}.memory-item{flex-wrap:wrap}.memory-text{flex-basis:100%}}
