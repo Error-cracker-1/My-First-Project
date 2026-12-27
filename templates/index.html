@@ -57,6 +57,14 @@
         <select id="saves" aria-label="Choose a saved conversation"><option value="">Choose a saved chat…</option></select>
         <button id="load" class="button button-secondary" type="button">Load</button>
       </section>
+      <section class="memory-panel" aria-label="Long-term memory">
+        <div class="saved-title"><span aria-hidden="true">✧</span><strong>Nayan AI memory</strong></div>
+        <label class="memory-toggle"><input id="memory-enabled" type="checkbox"> Enable long-term memory</label>
+        <p class="memory-note">Memory is off by default. When enabled, Nayan AI can use only the notes you explicitly save here. Notes are stored locally in this app's SQLite database.</p>
+        <div class="memory-add-row"><input id="memory-content" maxlength="2000" placeholder="Add a memory (e.g. I prefer Python examples)" aria-label="New memory"><button id="memory-add" class="button button-secondary" type="button">Add memory</button></div>
+        <div id="memory-list" class="memory-list" aria-live="polite">Loading memory settings…</div>
+        <button id="memory-clear" class="button button-secondary" type="button">Delete all memories</button>
+      </section>
       <footer><span>AI Coding Chatbot</span><span>Keep your API key private.</span></footer>
     </section>
   </main>
