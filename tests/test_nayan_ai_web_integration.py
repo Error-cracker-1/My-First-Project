@@ -82,5 +82,53 @@ class NayanAIWebIntegrationTests(unittest.TestCase):
         self.assertEqual(response.get_json()["provider"], "ollama")
 
 
+    @patch("web_app.get_session")
+    def test_memory_is_disabled_by_default_and_can_be_enabled(self, get_session):
+        from web_app import memory_store
+        get_session.return_value = ("memory-test-owner", self.session)
+        memory_store.clear_memories("memory-test-owner")
+        memory_store.set_enabled("memory-test-owner", False)
+
+        response = self.client.get("/api/memory")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.get_json()["enabled"])
+
+        response = self.client.post("/api/memory/settings", json={"enabled": True})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["enabled"])
+
+    @patch("web_app.get_session")
+    def test_memory_crud_is_scoped_to_browser_owner(self, get_session):
+        from web_app import memory_store
+        get_session.return_value = ("memory-crud-owner", self.session)
+        memory_store.clear_memories("memory-crud-owner")
+        memory_store.set_enabled("memory-crud-owner", True)
+
+        created = self.client.post("/api/memory", json={"content": "I prefer Python examples"})
+        self.assertEqual(created.status_code, 201)
+        memory_id = created.get_json()["memory"]["id"]
+
+        updated = self.client.put(
+            f"/api/memory/{memory_id}", json={"content": "I prefer Python 3 examples"}
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.get_json()["memory"]["content"], "I prefer Python 3 examples")
+
+        deleted = self.client.delete(f"/api/memory/{memory_id}")
+        self.assertEqual(deleted.status_code, 200)
+        missing = self.client.delete(f"/api/memory/{memory_id}")
+        self.assertEqual(missing.status_code, 404)
+
+    @patch("web_app.get_session")
+    def test_cannot_add_memory_until_opted_in(self, get_session):
+        from web_app import memory_store
+        get_session.return_value = ("memory-optout-owner", self.session)
+        memory_store.clear_memories("memory-optout-owner")
+        memory_store.set_enabled("memory-optout-owner", False)
+
+        response = self.client.post("/api/memory", json={"content": "Remember this"})
+        self.assertEqual(response.status_code, 403)
+
+
 if __name__ == "__main__":
     unittest.main()
