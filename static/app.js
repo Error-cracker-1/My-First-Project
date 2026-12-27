@@ -18,3 +18,69 @@ chat.addEventListener("click",e=>{const b=e.target.closest("[data-prompt]");if(b
 message.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();form.requestSubmit()}});
 message.addEventListener("input",()=>{message.style.height="auto";message.style.height=Math.min(message.scrollHeight,180)+"px"});
 init();
+
+// Long-term memory is opt-in and only stores notes explicitly submitted here.
+const memoryEnabled=document.querySelector("#memory-enabled");
+const memoryContent=document.querySelector("#memory-content");
+const memoryList=document.querySelector("#memory-list");
+const memoryAdd=document.querySelector("#memory-add");
+const memoryClear=document.querySelector("#memory-clear");
+
+async function refreshMemories(){
+  const data=await api("/api/memory");
+  memoryEnabled.checked=Boolean(data.enabled);
+  memoryList.replaceChildren();
+  if(!data.memories.length){
+    const empty=document.createElement("p");
+    empty.className="memory-empty";
+    empty.textContent="No saved memories yet.";
+    memoryList.appendChild(empty);
+    return;
+  }
+  data.memories.forEach(item=>{
+    const row=document.createElement("div");
+    row.className="memory-item";
+    const text=document.createElement("span");
+    text.className="memory-text";
+    text.textContent=item.content;
+    const edit=document.createElement("button");
+    edit.type="button";edit.className="button button-secondary";edit.textContent="Edit";
+    edit.addEventListener("click",async()=>{
+      const value=window.prompt("Edit this saved memory:",item.content);
+      if(value===null)return;
+      try{await api("/api/memory/"+item.id,{method:"PUT",body:JSON.stringify({content:value})});await refreshMemories();status("Memory updated.");}
+      catch(error){status(error.message,"error");}
+    });
+    const remove=document.createElement("button");
+    remove.type="button";remove.className="button button-secondary";remove.textContent="Delete";
+    remove.addEventListener("click",async()=>{
+      if(!confirm("Delete this saved memory?"))return;
+      try{await api("/api/memory/"+item.id,{method:"DELETE"});await refreshMemories();status("Memory deleted.");}
+      catch(error){status(error.message,"error");}
+    });
+    row.append(text,edit,remove);
+    memoryList.appendChild(row);
+  });
+}
+memoryEnabled.addEventListener("change",async()=>{
+  memoryEnabled.disabled=true;
+  try{
+    await api("/api/memory/settings",{method:"POST",body:JSON.stringify({enabled:memoryEnabled.checked})});
+    status(memoryEnabled.checked?"Long-term memory enabled.":"Long-term memory disabled.");
+  }catch(error){memoryEnabled.checked=!memoryEnabled.checked;status(error.message,"error");}
+  finally{memoryEnabled.disabled=false;}
+});
+memoryAdd.addEventListener("click",async()=>{
+  try{
+    await api("/api/memory",{method:"POST",body:JSON.stringify({content:memoryContent.value})});
+    memoryContent.value="";
+    await refreshMemories();
+    status("Memory saved.");
+  }catch(error){status(error.message,"error");}
+});
+memoryClear.addEventListener("click",async()=>{
+  if(!confirm("Permanently delete all your saved memories?"))return;
+  try{await api("/api/memory",{method:"DELETE"});await refreshMemories();status("All saved memories deleted.");}
+  catch(error){status(error.message,"error");}
+});
+refreshMemories().catch(error=>{memoryList.textContent=error.message;});
